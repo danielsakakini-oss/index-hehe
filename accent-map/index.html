@@ -23,6 +23,9 @@
     font-family: 'Cormorant Garamond', 'Garamond', serif;
     overflow: hidden;
     height: 100%; width: 100%;
+    /* Clicking/dragging around the map shouldn't select text */
+    -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none;
   }
   a { color: var(--link); }
 
@@ -70,6 +73,8 @@
     padding: 0; color: var(--muted); font: inherit; cursor: pointer;
   }
   footer.site .signoff-btn:hover { color: var(--ink); }
+
+  input, textarea, .modal { -webkit-user-select: text; user-select: text; }
 
   /* ---- map stage ---- */
   .stage { position: fixed; inset: 0; display: grid; place-items: center; }

@@ -455,6 +455,13 @@
     tooltip.classList.add('show');
   }
 
+  function setTtPlaying(on) {
+    ttState.classList.toggle('dim', !on);
+    ttState.innerHTML = on
+      ? `<span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span> playing`
+      : 'paused — click the pin again to resume';
+  }
+
   function hideTooltip() {
     tooltip.classList.remove('show', 'faded');
   }
@@ -483,10 +490,14 @@
   const players = new Map();
   let blockedClip = null;     // clip that autoplay policy refused
   let activePin   = null;     // pin selected by the last click/tap
+  let unblockedAt = 0;        // when a gesture last started a blocked clip
 
   ['pointerdown', 'keydown', 'touchstart'].forEach(ev =>
     window.addEventListener(ev, () => {
-      if (blockedClip && activePin && blockedClip.id === 'pin:' + activePin.id) playClip(blockedClip.id, blockedClip.url);
+      if (blockedClip && activePin && blockedClip.id === 'pin:' + activePin.id) {
+        playClip(blockedClip.id, blockedClip.url);
+        unblockedAt = performance.now();
+      }
       blockedClip = null;
     }, { capture: true, passive: true }));
 
@@ -511,7 +522,9 @@
   function playClip(id, url) {
     if (!url) return;
     if (players.has(id)) {
-      setVolumeOver(players.get(id), 1, T.fadeInSec * 1000);
+      const p = players.get(id);
+      if (p.paused) resumeClip(p);
+      else setVolumeOver(p, 1, T.fadeInSec * 1000);
       return;
     }
     const audio = new Audio(url);
@@ -536,6 +549,22 @@
       }
     });
     setVolumeOver(p, 1, T.fadeInSec * 1000);
+  }
+
+  // Pause keeps the player (and its position) so the same pin can resume it
+  function pauseClip(p) {
+    cancelAnimationFrame(p.raf);
+    try { p.audio.pause(); } catch {}
+    p.paused = true;
+    setTtPlaying(false);
+  }
+  function resumeClip(p) {
+    p.paused  = false;
+    p.current = 0;
+    try { p.audio.volume = 0; } catch {}
+    p.audio.play().catch(err => console.warn('audio resume failed', p.id, err));
+    setVolumeOver(p, 1, T.fadeInSec * 1000);
+    setTtPlaying(true);
   }
 
   function fadeOut(id)  { const p = players.get(id); if (p) setVolumeOver(p, 0, T.fadeOutSec * 1000); }
@@ -674,6 +703,15 @@
   function selectPin(pin) {
     if (document.body.classList.contains('add-mode')) return;
     const id = 'pin:' + pin.id;
+    // Clicking the pin that's already selected pauses / resumes its clip
+    // instead of restarting it, so you keep your place in the recording.
+    if (activePin && activePin.id === pin.id && pin.audio) {
+      if (performance.now() - unblockedAt < 600) return; // this click just unblocked audio
+      const p = players.get(id);
+      if (p && !p.paused) pauseClip(p);
+      else playClip(id, pin.audio);
+      return;
+    }
     // iOS only plays one audio element at a time — stop immediately on mobile
     // so the new clip isn't cancelled by a concurrent fadeout
     if (isMobile) stopAll();
